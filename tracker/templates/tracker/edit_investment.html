@@ -1,0 +1,172 @@
+{% extends 'tracker/base.html' %}
+
+{% block title %}Edit Investment — HisabPro{% endblock %}
+{% block page_title %}Edit Investment{% endblock %}
+{% block page_subtitle %}Update SIP, Share, or Investment details{% endblock %}
+
+{% block content %}
+<div class="max-w-2xl mx-auto animate-fade-up bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-7 shadow-sm">
+    <div class="flex items-center justify-between gap-3 mb-6">
+        <div class="flex items-center gap-3">
+            <h2 class="text-xl font-bold text-slate-900">Edit Investment</h2>
+            <span id="share-total-preview" class="hidden px-3 py-1 rounded-full bg-indigo-50 text-indigo-700 text-xs font-bold tabular-nums">
+                Total: ₹0.00
+            </span>
+        </div>
+        <a href="{% url 'tracker:investments' %}" class="px-3.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors">&larr; Back</a>
+    </div>
+
+    <form method="post" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        {% csrf_token %}
+        <div>
+            <label for="{{ form.category.id_for_label }}" class="block text-xs font-semibold text-slate-500 mb-1.5">Category</label>
+            <select name="{{ form.category.html_name }}" id="{{ form.category.id_for_label }}"
+                    onchange="updateInvestmentFields()"
+                    class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                {% for val, label in form.fields.category.choices %}
+                    <option value="{{ val }}" {% if form.category.value == val %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+            {{ form.category.errors }}
+        </div>
+
+        <div>
+            <label for="{{ form.name.id_for_label }}" class="block text-xs font-semibold text-slate-500 mb-1.5">Name</label>
+            <input type="text" name="{{ form.name.html_name }}" id="{{ form.name.id_for_label }}"
+                   value="{{ form.name.value|default:'' }}" required
+                   class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            {{ form.name.errors }}
+        </div>
+
+        <div id="field-monthly" class="sm:col-span-2">
+            <label for="{{ form.monthly_amount.id_for_label }}" class="block text-xs font-semibold text-slate-500 mb-1.5">Monthly Investment (₹)</label>
+            <input type="number" name="{{ form.monthly_amount.html_name }}" id="{{ form.monthly_amount.id_for_label }}"
+                   value="{{ form.monthly_amount.value|default:'' }}" step="0.01" min="0.01"
+                   class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            {{ form.monthly_amount.errors }}
+        </div>
+
+        <div id="field-share-price" class="hidden">
+            <label for="{{ form.share_price.id_for_label }}" class="block text-xs font-semibold text-slate-500 mb-1.5">Share Price (₹)</label>
+            <input type="number" name="{{ form.share_price.html_name }}" id="{{ form.share_price.id_for_label }}"
+                   value="{{ form.share_price.value|default:'' }}" step="0.01" min="0.01"
+                   oninput="updateShareTotal()"
+                   class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            {{ form.share_price.errors }}
+        </div>
+
+        <div id="field-share-qty" class="hidden">
+            <label for="{{ form.quantity.id_for_label }}" class="block text-xs font-semibold text-slate-500 mb-1.5">Quantity</label>
+            <input type="number" name="{{ form.quantity.html_name }}" id="{{ form.quantity.id_for_label }}"
+                   value="{{ form.quantity.value|default:'' }}" step="0.01" min="0.01"
+                   oninput="updateShareTotal()"
+                   class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            {{ form.quantity.errors }}
+        </div>
+
+        <div id="field-invested" class="sm:col-span-2 hidden">
+            <label for="{{ form.invested_amount.id_for_label }}" class="block text-xs font-semibold text-slate-500 mb-1.5">Invested Amount (₹)</label>
+            <input type="number" name="{{ form.invested_amount.html_name }}" id="{{ form.invested_amount.id_for_label }}"
+                   value="{{ form.invested_amount.value|default:'' }}" step="0.01" min="0.01"
+                   class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            {{ form.invested_amount.errors }}
+        </div>
+
+        <div>
+            <label for="{{ form.investment_date.id_for_label }}" id="label-investment-date" class="block text-xs font-semibold text-slate-500 mb-1.5">Start Date</label>
+            <input type="date" name="{{ form.investment_date.html_name }}" id="{{ form.investment_date.id_for_label }}"
+                   value="{{ form.investment_date.value|date:'Y-m-d'|default:form.investment_date.value }}" required
+                   class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            {{ form.investment_date.errors }}
+        </div>
+
+        <div>
+            <label for="{{ form.status.id_for_label }}" class="block text-xs font-semibold text-slate-500 mb-1.5">Status</label>
+            <select name="{{ form.status.html_name }}" id="{{ form.status.id_for_label }}"
+                    class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                {% for val, label in form.fields.status.choices %}
+                    <option value="{{ val }}" {% if form.status.value == val %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+            {{ form.status.errors }}
+        </div>
+
+        <div class="sm:col-span-2">
+            <label for="{{ form.notes.id_for_label }}" class="block text-xs font-semibold text-slate-500 mb-1.5">Notes</label>
+            <textarea name="{{ form.notes.html_name }}" id="{{ form.notes.id_for_label }}" rows="2"
+                      class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500">{{ form.notes.value|default:'' }}</textarea>
+            {{ form.notes.errors }}
+        </div>
+
+        <div id="field-auto-monthly" class="sm:col-span-2">
+            <label class="inline-flex items-center gap-2.5 cursor-pointer select-none bg-emerald-50/70 border border-emerald-200/80 px-3.5 py-2.5 rounded-xl">
+                <input type="checkbox" name="{{ form.auto_monthly.html_name }}" id="{{ form.auto_monthly.id_for_label }}"
+                       {% if form.auto_monthly.value %}checked{% endif %}
+                       class="w-4 h-4 text-emerald-600 rounded border-slate-300 focus:ring-emerald-500">
+                <span class="text-xs sm:text-sm font-semibold text-emerald-900">
+                    Auto-add Monthly Investment every month from Start Date
+                </span>
+            </label>
+        </div>
+
+        <div class="sm:col-span-2 flex flex-col sm:flex-row gap-3 pt-2">
+            <button type="submit" class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold shadow-md shadow-indigo-500/20 transition-all">
+                Save Changes
+            </button>
+            <a href="{% url 'tracker:investments' %}" class="w-full sm:w-auto text-center px-5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-bold transition-colors">
+                Cancel
+            </a>
+        </div>
+    </form>
+</div>
+
+<script>
+    function updateShareTotal() {
+        const priceEl = document.getElementById('{{ form.share_price.id_for_label }}');
+        const qtyEl = document.getElementById('{{ form.quantity.id_for_label }}');
+        const preview = document.getElementById('share-total-preview');
+        if (!priceEl || !qtyEl || !preview) return;
+        const price = parseFloat(priceEl.value) || 0;
+        const qty = parseFloat(qtyEl.value) || 0;
+        preview.textContent = 'Total: ₹' + (price * qty).toFixed(2);
+    }
+
+    function updateInvestmentFields() {
+        const catSelect = document.getElementById('{{ form.category.id_for_label }}');
+        if (!catSelect) return;
+        const val = catSelect.value;
+
+        const monthlyWrap = document.getElementById('field-monthly');
+        const autoMonthlyWrap = document.getElementById('field-auto-monthly');
+        const priceWrap = document.getElementById('field-share-price');
+        const qtyWrap = document.getElementById('field-share-qty');
+        const investedWrap = document.getElementById('field-invested');
+        const dateLabel = document.getElementById('label-investment-date');
+        const sharePreview = document.getElementById('share-total-preview');
+
+        monthlyWrap.classList.add('hidden');
+        if (autoMonthlyWrap) autoMonthlyWrap.classList.add('hidden');
+        priceWrap.classList.add('hidden');
+        qtyWrap.classList.add('hidden');
+        investedWrap.classList.add('hidden');
+        sharePreview.classList.add('hidden');
+
+        if (val === 'sip') {
+            monthlyWrap.classList.remove('hidden');
+            if (autoMonthlyWrap) autoMonthlyWrap.classList.remove('hidden');
+            dateLabel.textContent = 'Start Date';
+        } else if (val === 'stocks') {
+            priceWrap.classList.remove('hidden');
+            qtyWrap.classList.remove('hidden');
+            sharePreview.classList.remove('hidden');
+            dateLabel.textContent = 'Purchase Date';
+            updateShareTotal();
+        } else {
+            investedWrap.classList.remove('hidden');
+            dateLabel.textContent = 'Date';
+        }
+    }
+
+    document.addEventListener('DOMContentLoaded', updateInvestmentFields);
+</script>
+{% endblock %}

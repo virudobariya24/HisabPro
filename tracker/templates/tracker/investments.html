@@ -1,0 +1,721 @@
+{% extends 'tracker/base.html' %}
+
+{% block title %}My Investment — HisabPro{% endblock %}
+{% block page_title %}My Investment{% endblock %}
+{% block page_subtitle %}Track SIP (Start Date &amp; Monthly) and Share (Price &amp; Quantity) in separate boxes{% endblock %}
+
+{% block content %}
+<!-- Investment Summary Cards -->
+<section class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+    <div class="animate-fade-up bg-gradient-to-br from-indigo-600 via-indigo-600 to-violet-700 text-white rounded-2xl p-5 shadow-md shadow-indigo-500/20">
+        <div class="text-xs font-bold uppercase tracking-wider text-indigo-100 mb-2">Total Invested Amount</div>
+        <div class="text-2xl sm:text-3xl font-extrabold tracking-tight tabular-nums">₹{{ total_invested|floatformat:2 }}</div>
+        <div class="mt-2 text-xs font-semibold text-indigo-100">
+            {{ active_count }} Active Investment{{ active_count|pluralize }}
+        </div>
+    </div>
+
+    <div class="animate-fade-up bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm">
+        <div class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">Total SIP</div>
+        <div class="text-2xl sm:text-3xl font-extrabold text-emerald-600 tracking-tight tabular-nums">₹{{ sip_total|floatformat:2 }}</div>
+        <div class="mt-2 text-xs font-semibold text-slate-500">{{ sip_investments|length }} SIP{{ sip_investments|length|pluralize }}</div>
+    </div>
+
+    <div class="animate-fade-up bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm">
+        <div class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">Total Share</div>
+        <div class="text-2xl sm:text-3xl font-extrabold text-sky-600 tracking-tight tabular-nums">₹{{ share_total|floatformat:2 }}</div>
+        <div class="mt-2 text-xs font-semibold text-slate-500">{{ share_investments|length }} Share{{ share_investments|length|pluralize }}</div>
+    </div>
+</section>
+
+<!-- Add Investment Form -->
+<section class="animate-fade-up bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 shadow-sm">
+    <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+        <h2 class="text-lg font-bold text-slate-900">Add New Investment</h2>
+        <span id="share-total-preview" class="hidden px-3 py-1 rounded-full bg-indigo-50 text-indigo-700 text-xs font-bold tabular-nums">
+            Total: ₹0.00
+        </span>
+    </div>
+
+    <form method="post" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 items-end">
+        {% csrf_token %}
+        <div>
+            <label for="{{ form.category.id_for_label }}" class="block text-xs font-semibold text-slate-500 mb-1.5">Category</label>
+            <select name="{{ form.category.html_name }}" id="{{ form.category.id_for_label }}"
+                    onchange="updateInvestmentFields()"
+                    class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                {% for val, label in form.fields.category.choices %}
+                    <option value="{{ val }}" {% if form.category.value == val %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+            {{ form.category.errors }}
+        </div>
+
+        <div>
+            <label for="{{ form.name.id_for_label }}" class="block text-xs font-semibold text-slate-500 mb-1.5">Name</label>
+            <input type="text" name="{{ form.name.html_name }}" id="{{ form.name.id_for_label }}"
+                   value="{{ form.name.value|default:'' }}" placeholder="e.g. Nifty 50 SIP, Tata Motors" required
+                   class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            {{ form.name.errors }}
+        </div>
+
+        <!-- SIP Field: Monthly Investment -->
+        <div id="field-monthly" class="animate-fade-up">
+            <label for="{{ form.monthly_amount.id_for_label }}" class="block text-xs font-semibold text-slate-500 mb-1.5">Monthly Investment (₹)</label>
+            <input type="number" name="{{ form.monthly_amount.html_name }}" id="{{ form.monthly_amount.id_for_label }}"
+                   value="{{ form.monthly_amount.value|default:'' }}" step="0.01" min="0.01" placeholder="0.00"
+                   class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            {{ form.monthly_amount.errors }}
+        </div>
+
+        <!-- Share Fields: Price & Quantity -->
+        <div id="field-share-price" class="hidden animate-fade-up">
+            <label for="{{ form.share_price.id_for_label }}" class="block text-xs font-semibold text-slate-500 mb-1.5">Share Price (₹)</label>
+            <input type="number" name="{{ form.share_price.html_name }}" id="{{ form.share_price.id_for_label }}"
+                   value="{{ form.share_price.value|default:'' }}" step="0.01" min="0.01" placeholder="0.00"
+                   oninput="updateShareTotal()"
+                   class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            {{ form.share_price.errors }}
+        </div>
+
+        <div id="field-share-qty" class="hidden animate-fade-up">
+            <label for="{{ form.quantity.id_for_label }}" class="block text-xs font-semibold text-slate-500 mb-1.5">Quantity</label>
+            <input type="number" name="{{ form.quantity.html_name }}" id="{{ form.quantity.id_for_label }}"
+                   value="{{ form.quantity.value|default:'' }}" step="0.01" min="0.01" placeholder="e.g. 10"
+                   oninput="updateShareTotal()"
+                   class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            {{ form.quantity.errors }}
+        </div>
+
+        <!-- Other Categories: General Invested Amount -->
+        <div id="field-invested" class="hidden animate-fade-up">
+            <label for="{{ form.invested_amount.id_for_label }}" class="block text-xs font-semibold text-slate-500 mb-1.5">Invested Amount (₹)</label>
+            <input type="number" name="{{ form.invested_amount.html_name }}" id="{{ form.invested_amount.id_for_label }}"
+                   value="{{ form.invested_amount.value|default:'' }}" step="0.01" min="0.01" placeholder="0.00"
+                   class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            {{ form.invested_amount.errors }}
+        </div>
+
+        <div>
+            <label for="{{ form.investment_date.id_for_label }}" id="label-investment-date" class="block text-xs font-semibold text-slate-500 mb-1.5">Start Date</label>
+            <input type="date" name="{{ form.investment_date.html_name }}" id="{{ form.investment_date.id_for_label }}"
+                   value="{{ form.investment_date.value|date:'Y-m-d'|default:form.investment_date.value }}" required
+                   class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            {{ form.investment_date.errors }}
+        </div>
+
+        <div>
+            <label for="{{ form.status.id_for_label }}" class="block text-xs font-semibold text-slate-500 mb-1.5">Status</label>
+            <select name="{{ form.status.html_name }}" id="{{ form.status.id_for_label }}"
+                    class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                {% for val, label in form.fields.status.choices %}
+                    <option value="{{ val }}" {% if form.status.value == val %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+            {{ form.status.errors }}
+        </div>
+
+        <div id="field-auto-monthly" class="sm:col-span-2 lg:col-span-3">
+            <label class="inline-flex items-center gap-2.5 cursor-pointer select-none bg-emerald-50/70 border border-emerald-200/80 px-3.5 py-2.5 rounded-xl">
+                <input type="checkbox" name="{{ form.auto_monthly.html_name }}" id="{{ form.auto_monthly.id_for_label }}"
+                       {% if form.auto_monthly.value or form.auto_monthly.value is None %}checked{% endif %}
+                       class="w-4 h-4 text-emerald-600 rounded border-slate-300 focus:ring-emerald-500">
+                <span class="text-xs sm:text-sm font-semibold text-emerald-900">
+                    Auto-add Monthly Investment every month from Start Date
+                </span>
+            </label>
+        </div>
+
+        <div class="sm:col-span-2 lg:col-span-3">
+            <button type="submit" class="w-full sm:w-auto py-2.5 px-6 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] text-white text-sm font-bold shadow-md shadow-indigo-500/20 transition-all">
+                + Add Investment
+            </button>
+        </div>
+    </form>
+</section>
+
+<!-- Separate Box 1: All SIP Investments -->
+<section class="animate-fade-up bg-white rounded-2xl border border-emerald-200/80 overflow-hidden shadow-sm">
+    <div class="p-5 border-b border-emerald-100 bg-emerald-50/40 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5">
+            <span class="w-3 h-3 rounded-full bg-emerald-500"></span>
+            <h2 class="text-lg font-bold text-slate-900">All SIP</h2>
+            <span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-xs font-bold">{{ sip_investments|length }}</span>
+        </div>
+        <div class="text-sm font-extrabold text-emerald-700 tabular-nums">
+            Total SIP Invested: ₹{{ sip_total|floatformat:2 }}
+        </div>
+    </div>
+
+    {% if sip_investments %}
+        <!-- Mobile Cards -->
+        <div class="divide-y divide-slate-100 md:hidden">
+            {% for inv in sip_investments %}
+                <div class="p-4 space-y-2.5">
+                    <div class="flex items-start justify-between gap-2">
+                        <div>
+                            <div class="font-bold text-slate-900">{{ inv.name }}</div>
+                            <div class="text-xs text-slate-500">
+                                Start: {{ inv.investment_date|date:"d M Y" }}
+                                {% if inv.auto_monthly %}• <span class="text-emerald-600 font-semibold">Auto ({{ inv.sip_installments }} mo)</span>{% endif %}
+                            </div>
+                            {% if inv.revisions.all|length > 1 or inv.extra_amount > 0 or inv.skipped_months.all %}
+                                <div class="mt-1 flex flex-wrap gap-1">
+                                    {% if inv.revisions.all|length > 1 %}
+                                        {% for rev in inv.revisions.all %}
+                                            <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-semibold">
+                                                {{ rev.effective_date|date:"M Y" }}: ₹{{ rev.monthly_amount|floatformat:0 }}
+                                            </span>
+                                        {% endfor %}
+                                    {% endif %}
+                                    {% if inv.extra_amount > 0 %}
+                                        <span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 text-[10px] font-bold">
+                                            +₹{{ inv.extra_amount|floatformat:0 }} extra
+                                        </span>
+                                    {% endif %}
+                                    {% for sk in inv.skipped_months.all %}
+                                        <form method="post" action="{% url 'tracker:unskip_sip_month' inv.pk sk.pk %}" class="inline">
+                                            {% csrf_token %}
+                                            <button type="submit" title="Restore skipped month" class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold hover:bg-amber-200">
+                                                Skip: {{ sk.month|date:"M Y" }} &times;
+                                            </button>
+                                        </form>
+                                    {% endfor %}
+                                </div>
+                            {% endif %}
+                        </div>
+                        <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold {% if inv.status == 'active' %}bg-emerald-50 text-emerald-700{% else %}bg-slate-100 text-slate-600{% endif %}">
+                            {{ inv.get_status_display }}
+                        </span>
+                    </div>
+                    <div class="grid grid-cols-3 gap-2 bg-emerald-50/60 p-3 rounded-xl text-xs">
+                        <div>
+                            <div class="text-slate-500">Monthly</div>
+                            <div class="font-bold text-slate-800 tabular-nums">₹{{ inv.monthly_amount|default:inv.invested_amount|floatformat:2 }}</div>
+                        </div>
+                        <div>
+                            <div class="text-slate-500">Months</div>
+                            <div class="font-bold text-slate-800 tabular-nums">{{ inv.sip_installments }}</div>
+                        </div>
+                        <div>
+                            <div class="text-slate-500">Total</div>
+                            <div class="font-extrabold text-emerald-700 tabular-nums">₹{{ inv.effective_invested_amount|floatformat:2 }}</div>
+                        </div>
+                    </div>
+                    <div class="flex items-center justify-between gap-1.5">
+                        <div class="flex items-center gap-1 flex-1 min-w-0">
+                            <button type="button" onclick="toggleSipPanel('sip-mob-add-{{ inv.pk }}', 'sip-mob-{{ inv.pk }}')"
+                                    class="flex-1 inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg bg-emerald-600 text-white text-[11px] font-bold shadow-xs active:scale-95 transition-all whitespace-nowrap">
+                                <svg class="w-3 h-3 shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+                                <span>Add</span>
+                            </button>
+                            <button type="button" onclick="toggleSipPanel('sip-mob-skip-{{ inv.pk }}', 'sip-mob-{{ inv.pk }}')"
+                                    class="flex-1 inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg bg-amber-100 text-amber-800 text-[11px] font-bold active:scale-95 transition-all whitespace-nowrap">
+                                <svg class="w-3 h-3 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10 9v6m4-6v6m7-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                                <span>Skip</span>
+                            </button>
+                            <button type="button" onclick="toggleSipPanel('sip-mob-upd-{{ inv.pk }}', 'sip-mob-{{ inv.pk }}')"
+                                    class="flex-1 inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 text-[11px] font-semibold active:scale-95 transition-all whitespace-nowrap">
+                                <svg class="w-3 h-3 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"/></svg>
+                                <span>Update</span>
+                            </button>
+                        </div>
+                        <div class="flex items-center gap-1 shrink-0">
+                            <a href="{% url 'tracker:edit_investment' inv.pk %}" title="Edit"
+                               class="inline-flex items-center justify-center p-1.5 rounded-lg bg-slate-100 text-slate-700 active:scale-95 transition-all">
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
+                            </a>
+                            <form method="post" action="{% url 'tracker:delete_investment' inv.pk %}" onsubmit="return confirm('Delete this SIP?');" class="inline">
+                                {% csrf_token %}
+                                <button type="submit" title="Delete" class="inline-flex items-center justify-center p-1.5 rounded-lg bg-rose-50 text-rose-600 active:scale-95 transition-all">
+                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                    <div id="sip-mob-{{ inv.pk }}" class="space-y-2">
+                        <form method="post" action="{% url 'tracker:quick_update_investment' inv.pk %}" id="sip-mob-add-{{ inv.pk }}" class="hidden animate-fade-up pt-2 border-t border-dashed border-emerald-200 flex items-center gap-2">
+                            {% csrf_token %}
+                            <input type="hidden" name="monthly_amount" value="{{ inv.monthly_amount|default:inv.invested_amount }}">
+                            <input type="hidden" name="effective_date" value="{{ today|date:'Y-m-d' }}">
+                            {% if inv.auto_monthly %}<input type="hidden" name="auto_monthly" value="on">{% endif %}
+                            <input type="number" name="add_extra" step="0.01" min="0.01" placeholder="Add Extra ₹ (e.g. 200)" required class="w-full px-2.5 py-1.5 text-xs rounded-lg border border-emerald-300">
+                            <button type="submit" class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold shrink-0">Add</button>
+                        </form>
+                        <form method="post" action="{% url 'tracker:skip_sip_month' inv.pk %}" id="sip-mob-skip-{{ inv.pk }}" class="hidden animate-fade-up pt-2 border-t border-dashed border-amber-200 flex flex-wrap sm:flex-nowrap items-center gap-2">
+                            {% csrf_token %}
+                            <input type="month" name="skip_month" value="{{ today|date:'Y-m' }}" required class="flex-1 min-w-0 px-2.5 py-1.5 text-xs rounded-lg border border-amber-300">
+                            <button type="submit" class="px-3 py-1.5 rounded-lg bg-amber-500 text-white text-xs font-bold shrink-0">Skip Month</button>
+                        </form>
+                        <form method="post" action="{% url 'tracker:quick_update_investment' inv.pk %}" id="sip-mob-upd-{{ inv.pk }}" class="hidden animate-fade-up pt-2 border-t border-dashed border-emerald-200 space-y-2">
+                            {% csrf_token %}
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                <div>
+                                    <label class="block text-[10px] font-semibold text-slate-500 mb-0.5">New Monthly (₹)</label>
+                                    <input type="number" name="monthly_amount" step="0.01" min="0.01" value="{{ inv.monthly_amount|default:inv.invested_amount }}" required class="w-full px-2 py-1.5 text-xs rounded-lg border border-slate-300">
+                                </div>
+                                <div>
+                                    <label class="block text-[10px] font-semibold text-slate-500 mb-0.5">From Date</label>
+                                    <input type="date" name="effective_date" value="{{ today|date:'Y-m-d' }}" required class="w-full px-2 py-1.5 text-xs rounded-lg border border-slate-300">
+                                </div>
+                            </div>
+                            <div class="flex items-center justify-between gap-2">
+                                <label class="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-800">
+                                    <input type="checkbox" name="auto_monthly" {% if inv.auto_monthly %}checked{% endif %} class="rounded text-emerald-600">
+                                    <span>Auto monthly</span>
+                                </label>
+                                <button type="submit" class="px-3 py-1 rounded-lg bg-emerald-600 text-white text-xs font-bold">Save</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            {% endfor %}
+        </div>
+
+        <!-- Desktop Table -->
+        <div class="hidden md:block overflow-x-auto">
+            <table class="w-full text-left border-collapse text-sm">
+                <thead>
+                    <tr class="bg-slate-50/70 text-slate-500 text-xs uppercase tracking-wider border-b border-slate-200/80">
+                        <th class="py-3 px-4 font-bold">SIP Name</th>
+                        <th class="py-3 px-4 font-bold">Start Date</th>
+                        <th class="py-3 px-4 font-bold">Monthly</th>
+                        <th class="py-3 px-4 font-bold">Months</th>
+                        <th class="py-3 px-4 font-bold">Total Invested</th>
+                        <th class="py-3 px-4 font-bold">Status</th>
+                        <th class="py-3 px-4 font-bold text-right">Actions</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    {% for inv in sip_investments %}
+                        <tr class="hover:bg-slate-50/70 transition-colors">
+                            <td class="py-3 px-4 font-bold text-slate-900">
+                                <div>{{ inv.name }}</div>
+                                {% if inv.revisions.all|length > 1 or inv.extra_amount > 0 or inv.skipped_months.all %}
+                                    <div class="mt-1 flex flex-wrap gap-1">
+                                        {% if inv.revisions.all|length > 1 %}
+                                            {% for rev in inv.revisions.all %}
+                                                <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-semibold">
+                                                    {{ rev.effective_date|date:"M Y" }}: ₹{{ rev.monthly_amount|floatformat:0 }}
+                                                </span>
+                                            {% endfor %}
+                                        {% endif %}
+                                        {% if inv.extra_amount > 0 %}
+                                            <span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 text-[10px] font-bold">
+                                                +₹{{ inv.extra_amount|floatformat:0 }} extra
+                                            </span>
+                                        {% endif %}
+                                        {% for sk in inv.skipped_months.all %}
+                                            <form method="post" action="{% url 'tracker:unskip_sip_month' inv.pk sk.pk %}" class="inline">
+                                                {% csrf_token %}
+                                                <button type="submit" title="Restore skipped month" class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold hover:bg-amber-200">
+                                                    Skip: {{ sk.month|date:"M Y" }} &times;
+                                                </button>
+                                            </form>
+                                        {% endfor %}
+                                    </div>
+                                {% endif %}
+                            </td>
+                            <td class="py-3 px-4 text-slate-600">
+                                {{ inv.investment_date|date:"d M Y" }}
+                                {% if inv.auto_monthly %}
+                                    <span class="ml-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-bold">Auto</span>
+                                {% endif %}
+                            </td>
+                            <td class="py-3 px-4 font-semibold text-slate-700 tabular-nums">₹{{ inv.monthly_amount|default:inv.invested_amount|floatformat:2 }}</td>
+                            <td class="py-3 px-4 font-semibold text-slate-600 tabular-nums">{{ inv.sip_installments }} mo</td>
+                            <td class="py-3 px-4 font-extrabold text-emerald-600 tabular-nums">₹{{ inv.effective_invested_amount|floatformat:2 }}</td>
+                            <td class="py-3 px-4">
+                                <span class="px-2.5 py-1 rounded-full text-xs font-bold {% if inv.status == 'active' %}bg-emerald-50 text-emerald-700{% else %}bg-slate-100 text-slate-600{% endif %}">
+                                    {{ inv.get_status_display }}
+                                </span>
+                            </td>
+                            <td class="py-3 px-4 whitespace-nowrap">
+                                <div class="flex items-center justify-end gap-1.5 flex-nowrap">
+                                    <button type="button" onclick="toggleSipPanel('sip-desk-add-{{ inv.pk }}', 'sip-desk-{{ inv.pk }}')"
+                                            class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs hover:-translate-y-0.5 active:scale-95 transition-all duration-150">
+                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+                                        <span>Add</span>
+                                    </button>
+                                    <button type="button" onclick="toggleSipPanel('sip-desk-skip-{{ inv.pk }}', 'sip-desk-{{ inv.pk }}')"
+                                            class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-800 text-xs font-bold hover:-translate-y-0.5 active:scale-95 transition-all duration-150">
+                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10 9v6m4-6v6m7-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                                        <span>Skip</span>
+                                    </button>
+                                    <button type="button" onclick="toggleSipPanel('sip-desk-upd-{{ inv.pk }}', 'sip-desk-{{ inv.pk }}')"
+                                            class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-semibold hover:-translate-y-0.5 active:scale-95 transition-all duration-150">
+                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"/></svg>
+                                        <span>Update</span>
+                                    </button>
+                                    <a href="{% url 'tracker:edit_investment' inv.pk %}" title="Edit SIP"
+                                       class="inline-flex items-center justify-center p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 hover:-translate-y-0.5 active:scale-95 transition-all duration-150">
+                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
+                                    </a>
+                                    <form method="post" action="{% url 'tracker:delete_investment' inv.pk %}" onsubmit="return confirm('Delete this SIP?');" class="inline">
+                                        {% csrf_token %}
+                                        <button type="submit" title="Delete SIP"
+                                                class="inline-flex items-center justify-center p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 hover:-translate-y-0.5 active:scale-95 transition-all duration-150">
+                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                                        </button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                        <tr id="sip-desk-{{ inv.pk }}" class="hidden bg-emerald-50/40 animate-fade-up">
+                            <td colspan="7" class="px-4 py-3">
+                                <form method="post" action="{% url 'tracker:quick_update_investment' inv.pk %}" id="sip-desk-add-{{ inv.pk }}" class="hidden animate-fade-up flex flex-wrap items-center gap-3">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="monthly_amount" value="{{ inv.monthly_amount|default:inv.invested_amount }}">
+                                    <input type="hidden" name="effective_date" value="{{ today|date:'Y-m-d' }}">
+                                    {% if inv.auto_monthly %}<input type="hidden" name="auto_monthly" value="on">{% endif %}
+                                    <label class="text-xs font-bold text-emerald-800">+ Add Extra Amount (₹):</label>
+                                    <input type="number" name="add_extra" step="0.01" min="0.01" placeholder="e.g. 200" required class="w-32 px-2.5 py-1.5 text-xs rounded-lg border border-emerald-300 bg-white">
+                                    <button type="submit" class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">Add to Total</button>
+                                </form>
+
+                                <form method="post" action="{% url 'tracker:skip_sip_month' inv.pk %}" id="sip-desk-skip-{{ inv.pk }}" class="hidden animate-fade-up flex flex-wrap items-center gap-3">
+                                    {% csrf_token %}
+                                    <label class="text-xs font-bold text-amber-800">Skip Month:</label>
+                                    <input type="month" name="skip_month" value="{{ today|date:'Y-m' }}" required class="px-2.5 py-1.5 text-xs rounded-lg border border-amber-300 bg-white">
+                                    <button type="submit" class="px-3.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold">Skip Selected Month</button>
+                                </form>
+
+                                <form method="post" action="{% url 'tracker:quick_update_investment' inv.pk %}" id="sip-desk-upd-{{ inv.pk }}" class="hidden animate-fade-up flex flex-wrap items-center gap-3">
+                                    {% csrf_token %}
+                                    <label class="text-xs font-semibold text-slate-600">New Monthly (₹):</label>
+                                    <input type="number" name="monthly_amount" step="0.01" min="0.01" value="{{ inv.monthly_amount|default:inv.invested_amount }}" required class="w-24 px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 bg-white">
+                                    <label class="text-xs font-semibold text-slate-600">From:</label>
+                                    <input type="date" name="effective_date" value="{{ today|date:'Y-m-d' }}" required class="px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 bg-white">
+                                    <label class="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-800 cursor-pointer">
+                                        <input type="checkbox" name="auto_monthly" {% if inv.auto_monthly %}checked{% endif %} class="rounded text-emerald-600">
+                                        <span>Auto monthly</span>
+                                    </label>
+                                    <button type="submit" class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">Save Step-Up</button>
+                                </form>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <div class="p-8 text-center text-slate-500 text-sm">
+            No SIPs added yet. Select <strong>SIP</strong> above to add your first SIP.
+        </div>
+    {% endif %}
+</section>
+
+<!-- Separate Box 2: All Share Investments -->
+<section class="animate-fade-up bg-white rounded-2xl border border-sky-200/80 overflow-hidden shadow-sm">
+    <div class="p-5 border-b border-sky-100 bg-sky-50/40 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5">
+            <span class="w-3 h-3 rounded-full bg-sky-500"></span>
+            <h2 class="text-lg font-bold text-slate-900">All Share</h2>
+            <span class="px-2.5 py-0.5 rounded-full bg-sky-100 text-sky-700 text-xs font-bold">{{ share_investments|length }}</span>
+        </div>
+        <div class="text-sm font-extrabold text-sky-700 tabular-nums">
+            Total Share Invested: ₹{{ share_total|floatformat:2 }}
+        </div>
+    </div>
+
+    {% if share_investments %}
+        <!-- Mobile Cards -->
+        <div class="divide-y divide-slate-100 md:hidden">
+            {% for inv in share_investments %}
+                <div class="p-4 space-y-2.5">
+                    <div class="flex items-start justify-between gap-2">
+                        <div>
+                            <div class="font-bold text-slate-900">{{ inv.name }}</div>
+                            <div class="text-xs text-slate-500">{{ inv.investment_date|date:"d M Y" }}</div>
+                        </div>
+                        <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold {% if inv.status == 'active' %}bg-emerald-50 text-emerald-700{% else %}bg-slate-100 text-slate-600{% endif %}">
+                            {{ inv.get_status_display }}
+                        </span>
+                    </div>
+                    <div class="grid grid-cols-3 gap-2 bg-sky-50/60 p-3 rounded-xl text-xs">
+                        <div>
+                            <div class="text-slate-500">Price</div>
+                            <div class="font-bold text-slate-800 tabular-nums">₹{{ inv.share_price|floatformat:2 }}</div>
+                        </div>
+                        <div>
+                            <div class="text-slate-500">Quantity</div>
+                            <div class="font-bold text-slate-800 tabular-nums">{{ inv.quantity|floatformat:2 }}</div>
+                        </div>
+                        <div>
+                            <div class="text-slate-500">Total</div>
+                            <div class="font-extrabold text-sky-700 tabular-nums">₹{{ inv.invested_amount|floatformat:2 }}</div>
+                        </div>
+                    </div>
+                    <div class="flex items-center justify-end gap-2">
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            <button type="button" onclick="toggleQuickUpdate('share-mob-{{ inv.pk }}')" class="px-3 py-1 rounded-lg bg-sky-50 text-sky-700 text-xs font-semibold">Update</button>
+                            <a href="{% url 'tracker:edit_investment' inv.pk %}" class="px-3 py-1 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold">Edit</a>
+                            <form method="post" action="{% url 'tracker:delete_investment' inv.pk %}" onsubmit="return confirm('Delete this Share?');">
+                                {% csrf_token %}
+                                <button type="submit" class="px-3 py-1 rounded-lg bg-rose-50 text-rose-600 text-xs font-semibold">Delete</button>
+                            </form>
+                        </div>
+                    </div>
+                    <form method="post" action="{% url 'tracker:quick_update_investment' inv.pk %}" id="share-mob-{{ inv.pk }}" class="hidden animate-fade-up pt-2 border-t border-dashed border-sky-200 flex flex-wrap sm:flex-nowrap items-center gap-2">
+                        {% csrf_token %}
+                        <input type="number" name="share_price" step="0.01" min="0.01" value="{{ inv.share_price }}" required class="flex-1 min-w-[90px] px-2.5 py-1.5 text-xs rounded-lg border border-slate-300" placeholder="Price ₹">
+                        <input type="number" name="quantity" step="0.01" min="0.01" value="{{ inv.quantity }}" required class="flex-1 min-w-[70px] px-2.5 py-1.5 text-xs rounded-lg border border-slate-300" placeholder="Qty">
+                        <button type="submit" class="w-full sm:w-auto px-3 py-1.5 rounded-lg bg-sky-600 text-white text-xs font-bold shrink-0">Save</button>
+                    </form>
+                </div>
+            {% endfor %}
+        </div>
+
+        <!-- Desktop Table -->
+        <div class="hidden md:block overflow-x-auto">
+            <table class="w-full text-left border-collapse text-sm">
+                <thead>
+                    <tr class="bg-slate-50/70 text-slate-500 text-xs uppercase tracking-wider border-b border-slate-200/80">
+                        <th class="py-3 px-4 font-bold">Share Name</th>
+                        <th class="py-3 px-4 font-bold">Purchase Date</th>
+                        <th class="py-3 px-4 font-bold">Price</th>
+                        <th class="py-3 px-4 font-bold">Quantity</th>
+                        <th class="py-3 px-4 font-bold">Total Amount</th>
+                        <th class="py-3 px-4 font-bold">Status</th>
+                        <th class="py-3 px-4 font-bold text-right">Actions</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    {% for inv in share_investments %}
+                        <tr class="hover:bg-slate-50/70 transition-colors">
+                            <td class="py-3 px-4 font-bold text-slate-900">
+                                <div>{{ inv.name }}</div>
+                                {% if inv.revisions.all|length > 1 or inv.extra_amount > 0 or inv.skipped_months.all %}
+                                    <div class="mt-1 flex flex-wrap gap-1">
+                                        {% if inv.revisions.all|length > 1 %}
+                                            {% for rev in inv.revisions.all %}
+                                                <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-semibold">
+                                                    {{ rev.effective_date|date:"M Y" }}: ₹{{ rev.monthly_amount|floatformat:0 }}
+                                                </span>
+                                            {% endfor %}
+                                        {% endif %}
+                                        {% if inv.extra_amount > 0 %}
+                                            <span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 text-[10px] font-bold">
+                                                +₹{{ inv.extra_amount|floatformat:0 }} extra
+                                            </span>
+                                        {% endif %}
+                                        {% for sk in inv.skipped_months.all %}
+                                            <form method="post" action="{% url 'tracker:unskip_sip_month' inv.pk sk.pk %}" class="inline">
+                                                {% csrf_token %}
+                                                <button type="submit" title="Restore skipped month" class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold hover:bg-amber-200">
+                                                    Skip: {{ sk.month|date:"M Y" }} &times;
+                                                </button>
+                                            </form>
+                                        {% endfor %}
+                                    </div>
+                                {% endif %}
+                            </td>
+                            <td class="py-3 px-4 text-slate-600">{{ inv.investment_date|date:"d M Y" }}</td>
+                            <td class="py-3 px-4 font-semibold text-slate-700 tabular-nums">₹{{ inv.share_price|floatformat:2 }}</td>
+                            <td class="py-3 px-4 font-semibold text-slate-700 tabular-nums">{{ inv.quantity|floatformat:2 }}</td>
+                            <td class="py-3 px-4 font-extrabold text-sky-600 tabular-nums">₹{{ inv.invested_amount|floatformat:2 }}</td>
+                            <td class="py-3 px-4">
+                                <span class="px-2.5 py-1 rounded-full text-xs font-bold {% if inv.status == 'active' %}bg-emerald-50 text-emerald-700{% else %}bg-slate-100 text-slate-600{% endif %}">
+                                    {{ inv.get_status_display }}
+                                </span>
+                            </td>
+                            <td class="py-3 px-4 whitespace-nowrap">
+                                <div class="flex items-center justify-end gap-1.5 flex-nowrap">
+                                    <button type="button" onclick="toggleQuickUpdate('share-desk-{{ inv.pk }}')"
+                                            class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-700 text-xs font-semibold hover:-translate-y-0.5 active:scale-95 transition-all duration-150">
+                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                                        <span>Update</span>
+                                    </button>
+                                    <a href="{% url 'tracker:edit_investment' inv.pk %}" title="Edit Share"
+                                       class="inline-flex items-center justify-center p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 hover:-translate-y-0.5 active:scale-95 transition-all duration-150">
+                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
+                                    </a>
+                                    <form method="post" action="{% url 'tracker:delete_investment' inv.pk %}" onsubmit="return confirm('Delete this Share?');" class="inline">
+                                        {% csrf_token %}
+                                        <button type="submit" title="Delete Share"
+                                                class="inline-flex items-center justify-center p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 hover:-translate-y-0.5 active:scale-95 transition-all duration-150">
+                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                                        </button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                        <tr id="share-desk-{{ inv.pk }}" class="hidden bg-sky-50/40 animate-fade-up">
+                            <td colspan="7" class="px-4 py-3">
+                                <form method="post" action="{% url 'tracker:quick_update_investment' inv.pk %}" class="flex flex-wrap items-center gap-3">
+                                    {% csrf_token %}
+                                    <label class="text-xs font-semibold text-slate-600">Price (₹):</label>
+                                    <input type="number" name="share_price" step="0.01" min="0.01" value="{{ inv.share_price }}" required class="w-28 px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 bg-white">
+                                    <label class="text-xs font-semibold text-slate-600">Quantity:</label>
+                                    <input type="number" name="quantity" step="0.01" min="0.01" value="{{ inv.quantity }}" required class="w-24 px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 bg-white">
+                                    <button type="submit" class="px-3.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold">Save Update</button>
+                                </form>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <div class="p-8 text-center text-slate-500 text-sm">
+            No Shares added yet. Select <strong>Share</strong> above to add your first Share.
+        </div>
+    {% endif %}
+</section>
+
+{% if other_investments %}
+<!-- Other Investments Box (FD, Gold, PPF, etc.) -->
+<section class="animate-fade-up bg-white rounded-2xl border border-slate-200/80 overflow-hidden shadow-sm">
+    <div class="p-5 border-b border-slate-200/80 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5">
+            <span class="w-3 h-3 rounded-full bg-indigo-500"></span>
+            <h2 class="text-lg font-bold text-slate-900">Other Investments</h2>
+            <span class="px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-xs font-bold">{{ other_investments|length }}</span>
+        </div>
+        <div class="text-sm font-extrabold text-indigo-600 tabular-nums">
+            Total: ₹{{ other_total|floatformat:2 }}
+        </div>
+    </div>
+    <!-- Mobile Cards -->
+    <div class="divide-y divide-slate-100 md:hidden">
+        {% for inv in other_investments %}
+            <div class="p-4 space-y-2.5">
+                <div class="flex items-start justify-between gap-2">
+                    <div>
+                        <div class="font-bold text-slate-900">{{ inv.name }}</div>
+                        <div class="text-xs text-slate-500">{{ inv.get_category_display }} • {{ inv.investment_date|date:"d M Y" }}</div>
+                    </div>
+                    <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold {% if inv.status == 'active' %}bg-emerald-50 text-emerald-700{% else %}bg-slate-100 text-slate-600{% endif %}">
+                        {{ inv.get_status_display }}
+                    </span>
+                </div>
+                <div class="flex items-center justify-between bg-slate-50 p-3 rounded-xl text-xs">
+                    <span class="text-slate-500 font-semibold">Invested Amount</span>
+                    <span class="font-extrabold text-sm text-indigo-600 tabular-nums">₹{{ inv.invested_amount|floatformat:2 }}</span>
+                </div>
+                <div class="flex items-center justify-end gap-2">
+                    <a href="{% url 'tracker:edit_investment' inv.pk %}" class="px-3 py-1 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold">Edit</a>
+                    <form method="post" action="{% url 'tracker:delete_investment' inv.pk %}" onsubmit="return confirm('Delete this investment?');">
+                        {% csrf_token %}
+                        <button type="submit" class="px-3 py-1 rounded-lg bg-rose-50 text-rose-600 text-xs font-semibold">Delete</button>
+                    </form>
+                </div>
+            </div>
+        {% endfor %}
+    </div>
+
+    <!-- Desktop Table -->
+    <div class="hidden md:block overflow-x-auto">
+        <table class="w-full text-left border-collapse text-sm">
+            <thead>
+                <tr class="bg-slate-50/70 text-slate-500 text-xs uppercase tracking-wider border-b border-slate-200/80">
+                    <th class="py-3 px-4 font-bold">Name</th>
+                    <th class="py-3 px-4 font-bold">Category</th>
+                    <th class="py-3 px-4 font-bold">Date</th>
+                    <th class="py-3 px-4 font-bold">Invested Amount</th>
+                    <th class="py-3 px-4 font-bold">Status</th>
+                    <th class="py-3 px-4 font-bold text-right">Actions</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+                {% for inv in other_investments %}
+                    <tr class="hover:bg-slate-50/70">
+                        <td class="py-3 px-4 font-bold text-slate-900">{{ inv.name }}</td>
+                        <td class="py-3 px-4 text-slate-600">{{ inv.get_category_display }}</td>
+                        <td class="py-3 px-4 text-slate-500">{{ inv.investment_date|date:"d M Y" }}</td>
+                        <td class="py-3 px-4 font-extrabold text-indigo-600 tabular-nums">₹{{ inv.invested_amount|floatformat:2 }}</td>
+                        <td class="py-3 px-4">
+                            <span class="px-2.5 py-1 rounded-full text-xs font-bold {% if inv.status == 'active' %}bg-emerald-50 text-emerald-700{% else %}bg-slate-100 text-slate-600{% endif %}">
+                                {{ inv.get_status_display }}
+                            </span>
+                        </td>
+                        <td class="py-3 px-4">
+                            <div class="flex items-center justify-end gap-2">
+                                <a href="{% url 'tracker:edit_investment' inv.pk %}" class="px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold">Edit</a>
+                                <form method="post" action="{% url 'tracker:delete_investment' inv.pk %}" onsubmit="return confirm('Delete this investment?');">
+                                    {% csrf_token %}
+                                    <button type="submit" class="px-3 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-semibold">Delete</button>
+                                </form>
+                            </div>
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endif %}
+
+<script>
+    function updateShareTotal() {
+        const priceEl = document.getElementById('{{ form.share_price.id_for_label }}');
+        const qtyEl = document.getElementById('{{ form.quantity.id_for_label }}');
+        const preview = document.getElementById('share-total-preview');
+        if (!priceEl || !qtyEl || !preview) return;
+        const price = parseFloat(priceEl.value) || 0;
+        const qty = parseFloat(qtyEl.value) || 0;
+        preview.textContent = 'Total: ₹' + (price * qty).toFixed(2);
+    }
+
+    function updateInvestmentFields() {
+        const catSelect = document.getElementById('{{ form.category.id_for_label }}');
+        if (!catSelect) return;
+        const val = catSelect.value;
+
+        const monthlyWrap = document.getElementById('field-monthly');
+        const autoMonthlyWrap = document.getElementById('field-auto-monthly');
+        const priceWrap = document.getElementById('field-share-price');
+        const qtyWrap = document.getElementById('field-share-qty');
+        const investedWrap = document.getElementById('field-invested');
+        const dateLabel = document.getElementById('label-investment-date');
+        const sharePreview = document.getElementById('share-total-preview');
+
+        monthlyWrap.classList.add('hidden');
+        if (autoMonthlyWrap) autoMonthlyWrap.classList.add('hidden');
+        priceWrap.classList.add('hidden');
+        qtyWrap.classList.add('hidden');
+        investedWrap.classList.add('hidden');
+        sharePreview.classList.add('hidden');
+
+        if (val === 'sip') {
+            monthlyWrap.classList.remove('hidden');
+            if (autoMonthlyWrap) autoMonthlyWrap.classList.remove('hidden');
+            dateLabel.textContent = 'Start Date';
+        } else if (val === 'stocks') {
+            priceWrap.classList.remove('hidden');
+            qtyWrap.classList.remove('hidden');
+            sharePreview.classList.remove('hidden');
+            dateLabel.textContent = 'Purchase Date';
+            updateShareTotal();
+        } else {
+            investedWrap.classList.remove('hidden');
+            dateLabel.textContent = 'Date';
+        }
+    }
+
+    document.addEventListener('DOMContentLoaded', updateInvestmentFields);
+
+    function toggleQuickUpdate(id) {
+        const el = document.getElementById(id);
+        if (el) el.classList.toggle('hidden');
+    }
+
+    function toggleSipPanel(targetFormId, containerId) {
+        const container = document.getElementById(containerId);
+        const target = document.getElementById(targetFormId);
+        if (!container || !target) return;
+
+        const wasVisible = !target.classList.contains('hidden');
+        container.querySelectorAll('form').forEach(f => f.classList.add('hidden'));
+
+        if (wasVisible) {
+            if (container.tagName === 'TR') container.classList.add('hidden');
+        } else {
+            if (container.tagName === 'TR') container.classList.remove('hidden');
+            target.classList.remove('hidden');
+            const input = target.querySelector('input[type="number"], input[type="month"]');
+            if (input) input.focus();
+        }
+    }
+</script>
+{% endblock %}
