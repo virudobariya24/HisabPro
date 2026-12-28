@@ -8,6 +8,12 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
+from .exports import (
+    build_hisab_excel,
+    build_hisab_pdf,
+    build_investments_excel,
+    build_investments_pdf,
+)
 from .forms import InvestmentForm, TransactionForm
 from .models import Investment, SipRevision, SipSkippedMonth, Transaction
 
@@ -99,6 +105,41 @@ def _group_transactions_by_day(queryset):
     return list(days.values())
 
 
+def _filter_transactions(request):
+    """Apply GET filters (date, month, mode, type) to Transaction queryset and return (qs, filters, label)."""
+    qs = Transaction.objects.all()
+    filter_date = request.GET.get('date', '').strip()
+    filter_month = request.GET.get('month', '').strip()
+    filter_mode = request.GET.get('mode', '').strip()
+    filter_type = request.GET.get('type', '').strip()
+
+    label_parts = []
+    if filter_date:
+        qs = qs.filter(date=filter_date)
+        label_parts.append(f"Date: {filter_date}")
+    elif filter_month and '-' in filter_month:
+        parts = filter_month.split('-', 1)
+        if parts[0].isdigit() and parts[1].isdigit():
+            qs = qs.filter(date__year=int(parts[0]), date__month=int(parts[1]))
+            label_parts.append(f"Month: {filter_month}")
+
+    if filter_mode in (Transaction.CASH, Transaction.ONLINE):
+        qs = qs.filter(payment_mode=filter_mode)
+        label_parts.append(f"Mode: {filter_mode.title()}")
+    if filter_type in (Transaction.INCOME, Transaction.EXPENSE):
+        qs = qs.filter(transaction_type=filter_type)
+        label_parts.append(f"Type: {filter_type.title()}")
+
+    filters = {
+        'date': filter_date,
+        'month': filter_month,
+        'mode': filter_mode,
+        'type': filter_type,
+    }
+    label = ', '.join(label_parts) if label_parts else 'All Records'
+    return qs, filters, label
+
+
 def dashboard(request):
     """Daily Hisab dashboard: Cash & Online balances, quick add form, and day-wise ledger."""
     if request.method == 'POST':
@@ -117,23 +158,7 @@ def dashboard(request):
             'payment_mode': Transaction.CASH,
         })
 
-    qs = Transaction.objects.all()
-    filter_date = request.GET.get('date', '').strip()
-    filter_month = request.GET.get('month', '').strip()
-    filter_mode = request.GET.get('mode', '').strip()
-    filter_type = request.GET.get('type', '').strip()
-
-    if filter_date:
-        qs = qs.filter(date=filter_date)
-    elif filter_month and '-' in filter_month:
-        parts = filter_month.split('-', 1)
-        if parts[0].isdigit() and parts[1].isdigit():
-            qs = qs.filter(date__year=int(parts[0]), date__month=int(parts[1]))
-
-    if filter_mode in (Transaction.CASH, Transaction.ONLINE):
-        qs = qs.filter(payment_mode=filter_mode)
-    if filter_type in (Transaction.INCOME, Transaction.EXPENSE):
-        qs = qs.filter(transaction_type=filter_type)
+    qs, filters, _ = _filter_transactions(request)
 
     daily_groups = _group_transactions_by_day(qs)
     balances = _get_balance_summary()
@@ -177,14 +202,21 @@ def dashboard(request):
         'daily_groups': daily_groups,
         'inv_invested': inv_invested_total,
         'inv_current': inv_current_total,
-        'filters': {
-            'date': filter_date,
-            'month': filter_month,
-            'mode': filter_mode,
-            'type': filter_type,
-        },
+        'filters': filters,
     }
     return render(request, 'tracker/dashboard.html', context)
+
+
+def export_hisab_excel(request):
+    """Download filtered (or all) Daily Hisab transactions as Excel."""
+    qs, _, label = _filter_transactions(request)
+    return build_hisab_excel(list(qs), label)
+
+
+def export_hisab_pdf(request):
+    """Download filtered (or all) Daily Hisab transactions as PDF."""
+    qs, _, label = _filter_transactions(request)
+    return build_hisab_pdf(list(qs), label)
 
 
 def edit_transaction(request, pk):
@@ -486,3 +518,30 @@ def delete_investment(request, pk):
     inv.delete()
     messages.success(request, "Investment deleted.")
     return redirect('tracker:investments')
+
+
+def _filtered_investment_lists(request):
+    qs = Investment.objects.all()
+    filter_category = request.GET.get('category', '').strip()
+    filter_status = request.GET.get('status', '').strip()
+    if filter_category:
+        qs = qs.filter(category=filter_category)
+    if filter_status in (Investment.ACTIVE, Investment.CLOSED):
+        qs = qs.filter(status=filter_status)
+
+    sip_list = list(qs.filter(category='sip').prefetch_related('revisions', 'skipped_months'))
+    share_list = list(qs.filter(category='stocks'))
+    other_list = list(qs.exclude(category__in=['sip', 'stocks']))
+    return sip_list, share_list, other_list
+
+
+def export_investments_excel(request):
+    """Download My Investment (SIP, Share, Other) as Excel."""
+    sip_list, share_list, other_list = _filtered_investment_lists(request)
+    return build_investments_excel(sip_list, share_list, other_list)
+
+
+def export_investments_pdf(request):
+    """Download My Investment (SIP, Share, Other) as PDF."""
+    sip_list, share_list, other_list = _filtered_investment_lists(request)
+    return build_investments_pdf(sip_list, share_list, other_list)

@@ -223,3 +223,46 @@ class InvestmentTests(TestCase):
         del_res = self.client.post(reverse('tracker:delete_investment', args=[sip.pk]))
         self.assertEqual(del_res.status_code, 302)
         self.assertEqual(Investment.objects.count(), 2)
+
+
+class ExportTests(TestCase):
+    def test_hisab_and_investment_exports(self):
+        Transaction.objects.create(
+            date=date(2026, 12, 28),
+            transaction_type=Transaction.INCOME,
+            payment_mode=Transaction.CASH,
+            category='Salary',
+            amount=Decimal('5000.00'),
+        )
+        Transaction.objects.create(
+            date=date(2026, 12, 28),
+            transaction_type=Transaction.EXPENSE,
+            payment_mode=Transaction.ONLINE,
+            category='Food',
+            amount=Decimal('250.00'),
+        )
+        Investment.objects.create(
+            name='Nifty SIP',
+            category='sip',
+            invested_amount=Decimal('1000.00'),
+            monthly_amount=Decimal('1000.00'),
+            investment_date=date(2026, 12, 1),
+        )
+
+        # Unfiltered & filtered Hisab exports
+        r1 = self.client.get(reverse('tracker:export_hisab_excel'))
+        self.assertEqual(r1.status_code, 200)
+        self.assertIn('spreadsheetml', r1['Content-Type'])
+
+        r2 = self.client.get(reverse('tracker:export_hisab_pdf') + '?mode=cash')
+        self.assertEqual(r2.status_code, 200)
+        self.assertEqual(r2['Content-Type'], 'application/pdf')
+
+        # Investment exports
+        r3 = self.client.get(reverse('tracker:export_investments_excel'))
+        self.assertEqual(r3.status_code, 200)
+        self.assertIn('spreadsheetml', r3['Content-Type'])
+
+        r4 = self.client.get(reverse('tracker:export_investments_pdf'))
+        self.assertEqual(r4.status_code, 200)
+        self.assertEqual(r4['Content-Type'], 'application/pdf')
